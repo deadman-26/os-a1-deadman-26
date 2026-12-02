@@ -130,6 +130,12 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 .PRECIOUS: %.o
 
 UPROGS=\
+	$U/_syscheck\
+	$U/_sleep\
+	$U/_find\
+	$U/_xargs\
+	$U/_trace\
+	$U/_ps\
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\

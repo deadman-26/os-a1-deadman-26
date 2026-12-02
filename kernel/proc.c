@@ -1,4 +1,5 @@
 #include "types.h"
+#include "uproc.h"
 #include "param.h"
 #include "memlayout.h"
 #include "riscv.h"
@@ -167,6 +168,7 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->trace_mask = 0;
   p->state = UNUSED;
 }
 
@@ -274,6 +276,7 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->trace_mask = p->trace_mask;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -700,4 +703,47 @@ procdump(void)
     printk("%d %s %s", p->pid, state, p->name);
     printk("\n");
   }
+}
+
+uint64
+processcount(void)
+{
+  uint64 count = 0;
+  struct proc *p;
+  for(p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if(p->state != UNUSED) count++;
+    release(&p->lock);
+  }
+  return count;
+}
+
+int
+processsnapshot(uint64 dst, int max)
+{
+  struct proc *p;
+  struct proc *current = myproc();
+  struct uproc entry;
+  int n = 0;
+  if(max < 0) return -1;
+  for(p = proc; p < &proc[NPROC] && n < max; p++) {
+    acquire(&wait_lock);
+    acquire(&p->lock);
+    if(p->state == UNUSED) {
+      release(&p->lock);
+      release(&wait_lock);
+      continue;
+    }
+    entry.pid = p->pid;
+    entry.ppid = p->parent ? p->parent->pid : 0;
+    entry.state = p->state;
+    entry.sz = p->sz;
+    memmove(entry.name, p->name, sizeof(entry.name));
+    release(&p->lock);
+    release(&wait_lock);
+    if(copyout(current->pagetable, current->sz, dst + (uint64)n * sizeof(entry),
+               (char *)&entry, sizeof(entry)) < 0) return -1;
+    n++;
+  }
+  return n;
 }
